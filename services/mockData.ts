@@ -56,6 +56,7 @@ const generateWorkItems = (startId: number): WorkItem[] => {
         title: `Feature: ${['Authentication', 'Reporting', 'API Gateway', 'UI Components'][Math.floor(Math.random() * 4)]}`,
         type: 'Feature',
         state: Math.random() > 0.5 ? 'Active' : 'New',
+        estimatedEffort: Math.floor(Math.random() * 100) + 20, // Feature Estimate
         children: []
       };
 
@@ -69,6 +70,7 @@ const generateWorkItems = (startId: number): WorkItem[] => {
           title: `User Story: As a user I want to ${['login', 'export PDF', 'filter data', 'reset password'][Math.floor(Math.random() * 4)]}...`,
           type: 'User Story',
           state: Math.random() > 0.3 ? 'Active' : 'Closed',
+          actualEffort: Math.floor(Math.random() * 20), // Story Actuals
         };
         feature.children?.push(story);
       }
@@ -99,13 +101,19 @@ export const generateProjects = (count: number): Project[] => {
     for (let j = 0; j < taskCount; j++) {
       const taskDuration = Math.floor(duration / taskCount);
       const taskEnd = addDays(currentTaskStart, taskDuration);
+      
+      const taskId = `task-${i}-${j}`;
+      // Add dependency to previous task
+      const dependencies = j > 0 ? [`task-${i}-${j-1}`] : [];
+
       tasks.push({
-        id: `task-${i}-${j}`,
+        id: taskId,
         projectId,
         name: `Phase ${j + 1}: ${['Analysis', 'Design', 'Dev', 'QA', 'Deploy'][j % 5]}`,
         startDate: currentTaskStart,
         endDate: taskEnd,
         percentComplete: Math.random() > 0.5 ? Math.floor(Math.random() * 100) : 0,
+        dependencies
       });
       currentTaskStart = taskEnd;
     }

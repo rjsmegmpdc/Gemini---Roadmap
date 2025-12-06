@@ -4,6 +4,8 @@ import { MainLayout } from './components/Layout/MainLayout';
 import { GanttView } from './components/Gantt/GanttView';
 import { CoordinatorView } from './components/Modules/CoordinatorView';
 import { GovernanceView } from './components/Modules/GovernanceView';
+import { ResourcesView } from './components/Modules/ResourcesView';
+import { ReportingView } from './components/Modules/ReportingView';
 import { SettingsView } from './components/Modules/SettingsView';
 import { AssistantPanel } from './components/AI/AssistantPanel';
 import { ProjectDetailView } from './components/Modules/ProjectDetailView';
@@ -180,10 +182,11 @@ const App: React.FC = () => {
                         projects={visibleProjects} 
                         zoomLevel={zoomLevel} 
                         onProjectSelect={handleProjectSelect}
+                        onUpdateProject={handleUpdateProject}
                     />
                     {/* Hint for user */}
                     <div className="absolute bottom-4 right-4 bg-surface border border-border p-2 rounded shadow text-xs text-muted opacity-75 pointer-events-none">
-                        Tip: Double click project bar to view details
+                        Tip: Double click project bar to view details. Drag tasks to move.
                     </div>
                 </div>
             </>
@@ -209,15 +212,29 @@ const App: React.FC = () => {
             </div>
           </div>
         );
-      case ViewMode.Governance:
+      case ViewMode.Resources:
         return (
             <div className="flex-1 overflow-auto custom-scrollbar">
-                <GovernanceView 
+                <ResourcesView 
                     projects={visibleProjects} 
                     people={people}
                     onUpdatePerson={handleUpdatePerson}
                     onAddPerson={handleAddPerson}
                     onDeletePerson={handleDeletePerson}
+                />
+            </div>
+        );
+      case ViewMode.Reporting:
+        return (
+            <div className="flex-1 overflow-auto custom-scrollbar">
+                <ReportingView projects={projects} />
+            </div>
+        );
+      case ViewMode.Governance:
+        return (
+            <div className="flex-1 overflow-auto custom-scrollbar">
+                <GovernanceView 
+                    projects={visibleProjects} 
                 />
             </div>
         );

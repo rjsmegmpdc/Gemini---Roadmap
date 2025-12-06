@@ -58,12 +58,16 @@ export interface WorkItem {
   assignedTo?: string; // Person ID
   parentId?: string; // For hierarchy
   children?: WorkItem[]; // Recursive for UI convenience
+  estimatedEffort?: number; // Hours/Points (Features)
+  actualEffort?: number; // Hours (Stories)
 }
 
 export enum ViewMode {
   Roadmap = 'ROADMAP',
   Coordinator = 'COORDINATOR',
+  Resources = 'RESOURCES',
   Governance = 'GOVERNANCE',
+  Reporting = 'REPORTING',
   Settings = 'SETTINGS',
 }
 

@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { ViewMode } from '../../types';
 import { Button } from '../UI/Button';
@@ -25,6 +26,8 @@ export const MainLayout: React.FC<MainLayoutProps> = ({ currentView, onViewChang
             {[
                 { id: ViewMode.Roadmap, icon: '📅', label: 'Gantt Roadmap' },
                 { id: ViewMode.Coordinator, icon: '💰', label: 'Financials' },
+                { id: ViewMode.Resources, icon: '👥', label: 'Resources' },
+                { id: ViewMode.Reporting, icon: '📊', label: 'Stakeholder Report' },
                 { id: ViewMode.Governance, icon: '⚖️', label: 'Governance' },
                 { id: ViewMode.Settings, icon: '⚙️', label: 'Settings' },
             ].map(item => (

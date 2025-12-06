@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { Task, Project } from '../../types';
 import { differenceInCalendarDays } from 'date-fns';
@@ -9,9 +10,18 @@ interface TaskBarsProps {
   rowHeight: number;
   headerHeight: number;
   onProjectDoubleClick: (id: string) => void;
+  onTaskMouseDown: (e: React.MouseEvent, task: Task, project: Project, action: 'move' | 'resize-left' | 'resize-right') => void;
 }
 
-export const TaskBars: React.FC<TaskBarsProps> = ({ projects, startDate, pixelsPerDay, rowHeight, headerHeight, onProjectDoubleClick }) => {
+export const TaskBars: React.FC<TaskBarsProps> = ({ 
+  projects, 
+  startDate, 
+  pixelsPerDay, 
+  rowHeight, 
+  headerHeight, 
+  onProjectDoubleClick,
+  onTaskMouseDown
+}) => {
   const getX = (date: Date) => {
     const diff = differenceInCalendarDays(date, startDate);
     return diff * pixelsPerDay;
@@ -25,7 +35,7 @@ export const TaskBars: React.FC<TaskBarsProps> = ({ projects, startDate, pixelsP
   let currentRow = 0;
 
   return (
-    <svg className="absolute top-0 left-0 w-full h-full" style={{ top: headerHeight }}>
+    <svg className="absolute top-0 left-0 w-full h-full" style={{ top: headerHeight, zIndex: 10 }}>
       {projects.map((project) => {
         const projectY = currentRow * rowHeight;
         
@@ -35,7 +45,6 @@ export const TaskBars: React.FC<TaskBarsProps> = ({ projects, startDate, pixelsP
         
         const projectBar = (
           <g key={project.id} onDoubleClick={() => onProjectDoubleClick(project.id)} className="cursor-pointer hover:opacity-90 transition-opacity">
-            {/* Project Group Background - Clickable Area */}
             <rect 
                 x={0} 
                 y={projectY} 
@@ -43,18 +52,13 @@ export const TaskBars: React.FC<TaskBarsProps> = ({ projects, startDate, pixelsP
                 height={rowHeight * (project.tasks.length + 1)} 
                 fill={currentRow % 2 === 0 ? 'rgba(255,255,255,0.02)' : 'transparent'} 
             />
-            
-            {/* Summary Bar */}
             <path 
               d={`M${projStart},${projectY + 8} h${projWidth} v12 h-${projWidth} z`} 
               fill="var(--color-secondary)" 
               className="opacity-80"
             />
-            {/* End caps for summary */}
             <path d={`M${projStart},${projectY + 8} v12`} stroke="var(--color-text)" strokeWidth="2" />
             <path d={`M${projStart + projWidth},${projectY + 8} v12`} stroke="var(--color-text)" strokeWidth="2" />
-            
-            {/* Label for Project */}
             <text
                 x={Math.max(projStart, 10)} 
                 y={projectY + 18}
@@ -68,14 +72,13 @@ export const TaskBars: React.FC<TaskBarsProps> = ({ projects, startDate, pixelsP
           </g>
         );
 
-        currentRow++; // Move past project header row
+        currentRow++;
 
         const taskBars = project.tasks.map((task) => {
           const taskX = getX(task.startDate);
           const taskW = getWidth(task.startDate, task.endDate);
-          const taskY = currentRow * rowHeight + 8; // Vertical centering
+          const taskY = currentRow * rowHeight + 8;
           const barHeight = rowHeight - 16;
-
           const barColor = project.status === 'At Risk' ? 'var(--color-danger)' : 
                            project.status === 'Completed' ? 'var(--color-success)' : 'var(--color-primary)';
 
@@ -83,7 +86,7 @@ export const TaskBars: React.FC<TaskBarsProps> = ({ projects, startDate, pixelsP
           
           return (
             <g key={task.id} className="group">
-               {/* Task Bar */}
+               {/* Main Bar (Move Handle) */}
               <rect
                 x={taskX}
                 y={taskY}
@@ -91,13 +94,18 @@ export const TaskBars: React.FC<TaskBarsProps> = ({ projects, startDate, pixelsP
                 height={barHeight}
                 rx={4}
                 fill={barColor}
-                className="cursor-pointer hover:opacity-80 transition-opacity"
+                className="cursor-move hover:opacity-90 transition-opacity"
+                onMouseDown={(e) => {
+                    e.stopPropagation();
+                    // If near edges, handled below. Center is move.
+                    onTaskMouseDown(e, task, project, 'move');
+                }}
                 onDoubleClick={(e) => {
                     e.stopPropagation();
                     onProjectDoubleClick(project.id);
                 }}
               />
-              {/* Progress Fill */}
+              {/* Progress */}
               <rect
                 x={taskX}
                 y={taskY}
@@ -107,7 +115,35 @@ export const TaskBars: React.FC<TaskBarsProps> = ({ projects, startDate, pixelsP
                 fill="rgba(255,255,255,0.3)"
                 className="pointer-events-none"
               />
-              {/* Label */}
+              
+              {/* Resize Handle Left */}
+              <rect
+                x={taskX}
+                y={taskY}
+                width={6}
+                height={barHeight}
+                fill="transparent"
+                className="cursor-ew-resize hover:bg-white/20"
+                onMouseDown={(e) => {
+                    e.stopPropagation();
+                    onTaskMouseDown(e, task, project, 'resize-left');
+                }}
+              />
+
+              {/* Resize Handle Right */}
+              <rect
+                x={taskX + taskW - 6}
+                y={taskY}
+                width={6}
+                height={barHeight}
+                fill="transparent"
+                className="cursor-ew-resize hover:bg-white/20"
+                onMouseDown={(e) => {
+                    e.stopPropagation();
+                    onTaskMouseDown(e, task, project, 'resize-right');
+                }}
+              />
+
               <text 
                 x={taskX + taskW + 8} 
                 y={taskY + 14} 
@@ -129,7 +165,6 @@ export const TaskBars: React.FC<TaskBarsProps> = ({ projects, startDate, pixelsP
         );
       })}
       
-      {/* Today Line */}
       <line 
         x1={getX(new Date())} 
         y1={0} 

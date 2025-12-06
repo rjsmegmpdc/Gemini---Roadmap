@@ -1,45 +1,126 @@
+
 import React, { useState, useRef, useEffect } from 'react';
-import { Project, ZoomLevel } from '../../types';
+import { Project, ZoomLevel, Task } from '../../types';
 import { ZOOM_CONFIG } from '../../constants';
 import { TimelineHeader } from './TimelineHeader';
 import { TaskBars } from './TaskBars';
-import { addYears, subMonths, differenceInCalendarDays } from 'date-fns';
+import { DependencyLines } from './DependencyLines';
+import { addYears, subMonths, differenceInCalendarDays, addDays } from 'date-fns';
 
 interface GanttViewProps {
   projects: Project[];
   zoomLevel: ZoomLevel;
   onProjectSelect: (id: string) => void;
+  onUpdateProject?: (project: Project) => void;
 }
 
-export const GanttView: React.FC<GanttViewProps> = ({ projects, zoomLevel, onProjectSelect }) => {
-  // Time scale: 18 months back, 10 years forward
+interface DragState {
+    type: 'move' | 'resize-left' | 'resize-right';
+    task: Task;
+    project: Project;
+    initialX: number;
+    initialStartDate: Date;
+    initialEndDate: Date;
+}
+
+export const GanttView: React.FC<GanttViewProps> = ({ projects, zoomLevel, onProjectSelect, onUpdateProject }) => {
   const [viewStart] = useState(() => subMonths(new Date(), 18));
   const [viewEnd] = useState(() => addYears(new Date(), 10));
   
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   
-  // Refs for Right-Click Drag
-  const isDragging = useRef(false);
-  const startX = useRef(0);
-  const startY = useRef(0);
+  // Panning Refs
+  const isPanning = useRef(false);
+  const startPanX = useRef(0);
+  const startPanY = useRef(0);
   const scrollLeftStart = useRef(0);
   const scrollTopStart = useRef(0);
   
+  // Task Dragging State
+  const [dragState, setDragState] = useState<DragState | null>(null);
+
   const pixelsPerDay = ZOOM_CONFIG[zoomLevel].pixelsPerDay;
   const ROW_HEIGHT = 40;
   
-  // Calculate total height
   const totalRows = projects.reduce((acc, p) => acc + 1 + p.tasks.length, 0);
   const totalHeight = totalRows * ROW_HEIGHT;
 
-  // Mouse Handlers for Panning
+  // --- Task Interaction Handlers ---
+
+  const handleTaskMouseDown = (e: React.MouseEvent, task: Task, project: Project, action: 'move' | 'resize-left' | 'resize-right') => {
+      setDragState({
+          type: action,
+          task,
+          project,
+          initialX: e.clientX,
+          initialStartDate: new Date(task.startDate),
+          initialEndDate: new Date(task.endDate)
+      });
+  };
+
+  // --- Global Mouse Handlers (Window level for drag) ---
+  
+  useEffect(() => {
+    const handleWindowMouseMove = (e: MouseEvent) => {
+        if (!dragState || !onUpdateProject) return;
+
+        const deltaPixels = e.clientX - dragState.initialX;
+        const deltaDays = Math.round(deltaPixels / pixelsPerDay);
+        
+        if (deltaDays === 0) return;
+
+        let newStart = new Date(dragState.initialStartDate);
+        let newEnd = new Date(dragState.initialEndDate);
+
+        if (dragState.type === 'move') {
+            newStart = addDays(dragState.initialStartDate, deltaDays);
+            newEnd = addDays(dragState.initialEndDate, deltaDays);
+        } else if (dragState.type === 'resize-left') {
+            newStart = addDays(dragState.initialStartDate, deltaDays);
+            // Constraint: Start cannot pass End
+            if (newStart >= newEnd) newStart = addDays(newEnd, -1);
+        } else if (dragState.type === 'resize-right') {
+            newEnd = addDays(dragState.initialEndDate, deltaDays);
+             // Constraint: End cannot be before Start
+            if (newEnd <= newStart) newEnd = addDays(newStart, 1);
+        }
+
+        // Optimistic UI Update
+        const updatedTask = { ...dragState.task, startDate: newStart, endDate: newEnd };
+        const updatedProject = {
+            ...dragState.project,
+            tasks: dragState.project.tasks.map(t => t.id === updatedTask.id ? updatedTask : t)
+        };
+        
+        onUpdateProject(updatedProject);
+    };
+
+    const handleWindowMouseUp = () => {
+        if (dragState) {
+            setDragState(null);
+        }
+    };
+
+    if (dragState) {
+        window.addEventListener('mousemove', handleWindowMouseMove);
+        window.addEventListener('mouseup', handleWindowMouseUp);
+    }
+
+    return () => {
+        window.removeEventListener('mousemove', handleWindowMouseMove);
+        window.removeEventListener('mouseup', handleWindowMouseUp);
+    };
+  }, [dragState, pixelsPerDay, onUpdateProject]);
+
+
+  // --- Panning Handlers ---
+
   const handleMouseDown = (e: React.MouseEvent) => {
-    // Right click is button 2
     if (e.button === 2 && scrollContainerRef.current) {
-      e.preventDefault(); // Prevent context menu immediately
-      isDragging.current = true;
-      startX.current = e.pageX;
-      startY.current = e.pageY;
+      e.preventDefault(); 
+      isPanning.current = true;
+      startPanX.current = e.pageX;
+      startPanY.current = e.pageY;
       scrollLeftStart.current = scrollContainerRef.current.scrollLeft;
       scrollTopStart.current = scrollContainerRef.current.scrollTop;
       scrollContainerRef.current.style.cursor = 'grabbing';
@@ -47,42 +128,30 @@ export const GanttView: React.FC<GanttViewProps> = ({ projects, zoomLevel, onPro
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
-    if (isDragging.current && scrollContainerRef.current) {
+    if (isPanning.current && scrollContainerRef.current) {
       e.preventDefault();
-      const dx = e.pageX - startX.current;
-      const dy = e.pageY - startY.current;
+      const dx = e.pageX - startPanX.current;
+      const dy = e.pageY - startPanY.current;
       scrollContainerRef.current.scrollLeft = scrollLeftStart.current - dx;
       scrollContainerRef.current.scrollTop = scrollTopStart.current - dy;
     }
   };
 
   const handleMouseUp = () => {
-    if (isDragging.current && scrollContainerRef.current) {
-      isDragging.current = false;
+    if (isPanning.current && scrollContainerRef.current) {
+      isPanning.current = false;
       scrollContainerRef.current.style.cursor = 'default';
     }
   };
 
-  const handleContextMenu = (e: React.MouseEvent) => {
-    e.preventDefault(); // Prevent native browser context menu
-  };
+  const handleContextMenu = (e: React.MouseEvent) => e.preventDefault();
 
-  const handleWheel = (e: React.WheelEvent) => {
-    if (e.shiftKey) {
-      // Horizontal scroll handled natively by overflow-auto
-      return;
-    }
-  };
-
-  // Auto-center today on mount or zoom change
+  // Auto-center on load
   useEffect(() => {
     if (scrollContainerRef.current) {
       const today = new Date();
-      // Calculate position of Today
       const daysFromStart = differenceInCalendarDays(today, viewStart);
       const todayX = daysFromStart * pixelsPerDay;
-      
-      // Center the view
       scrollContainerRef.current.scrollLeft = todayX - (scrollContainerRef.current.clientWidth / 2);
     }
   }, [pixelsPerDay, viewStart]);
@@ -92,7 +161,6 @@ export const GanttView: React.FC<GanttViewProps> = ({ projects, zoomLevel, onPro
       <div 
         className="flex-1 overflow-auto relative custom-scrollbar select-none" 
         ref={scrollContainerRef}
-        onWheel={handleWheel}
         onMouseDown={handleMouseDown}
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
@@ -110,7 +178,7 @@ export const GanttView: React.FC<GanttViewProps> = ({ projects, zoomLevel, onPro
           </div>
           
           <div className="relative" style={{ height: totalHeight }}>
-            {/* Grid Background Rows */}
+            {/* Grid Rows */}
             {Array.from({ length: totalRows }).map((_, i) => (
               <div 
                 key={i} 
@@ -119,7 +187,7 @@ export const GanttView: React.FC<GanttViewProps> = ({ projects, zoomLevel, onPro
               />
             ))}
             
-            {/* Vertical Day Lines - Optimized with repeating gradient */}
+            {/* Vertical Day Lines */}
             <div className="absolute top-0 left-0 w-full h-full pointer-events-none flex">
                  <div 
                     style={{ 
@@ -132,7 +200,14 @@ export const GanttView: React.FC<GanttViewProps> = ({ projects, zoomLevel, onPro
                  />
             </div>
 
-            {/* Bars */}
+            <DependencyLines 
+                projects={projects}
+                startDate={viewStart}
+                pixelsPerDay={pixelsPerDay}
+                rowHeight={ROW_HEIGHT}
+                headerHeight={0}
+            />
+
             <TaskBars 
               projects={projects} 
               startDate={viewStart} 
@@ -140,6 +215,7 @@ export const GanttView: React.FC<GanttViewProps> = ({ projects, zoomLevel, onPro
               rowHeight={ROW_HEIGHT}
               headerHeight={0}
               onProjectDoubleClick={onProjectSelect}
+              onTaskMouseDown={handleTaskMouseDown}
             />
           </div>
         </div>
