@@ -98,6 +98,9 @@ export interface AppSettings {
   defaultZoom: ZoomLevel;
   adoPat: string;
   adoOrg: string;
+  gitToken?: string;
+  gitRepo?: string;
+  gitBranch?: string;
   userName: string;
   email: string;
   autoSave: boolean;

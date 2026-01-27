@@ -1,145 +1,117 @@
 
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, Type } from "@google/genai";
 import { Project, ChatMessage, WorkItem } from '../types';
 import { SYSTEM_INSTRUCTION } from '../constants';
 
 let aiClient: GoogleGenAI | null = null;
 
-export const initGemini = (apiKey: string) => {
-  aiClient = new GoogleGenAI({ apiKey });
+const getClient = () => {
+    if (!aiClient && process.env.API_KEY) {
+        aiClient = new GoogleGenAI({ apiKey: process.env.API_KEY });
+    }
+    return aiClient;
 };
 
 export const analyzePortfolio = async (projects: Project[], userQuery: string): Promise<string> => {
-  if (!aiClient && process.env.API_KEY) {
-      aiClient = new GoogleGenAI({ apiKey: process.env.API_KEY });
-  }
-
-  if (!aiClient) {
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve("I'm currently running in demo mode without an API key. If I were connected to Gemini 2.5 Flash, I would analyze your " + projects.length + " projects and tell you that Project A is over budget and Project C is running late based on the Gantt data.");
-      }, 1000);
-    });
-  }
+  const client = getClient();
+  if (!client) return "AI is in demo mode. Connect an API key for deep analysis.";
 
   try {
-    const projectSummary = projects.map(p => 
-      `- ${p.name}: Status ${p.status}, Budget $${p.budget}, Spent $${p.spent}, Health ${p.health}%`
-    ).join('\n');
+    const context = projects.map(p => ({
+        name: p.name,
+        status: p.status,
+        budget: p.budget,
+        spent: p.spent,
+        health: p.health,
+        tasks: p.tasks.length,
+        duration: Math.ceil((new Date(p.endDate).getTime() - new Date(p.startDate).getTime()) / (1000 * 60 * 60 * 24))
+    }));
 
-    const prompt = `
-    Analyze the following portfolio data and answer the user's query.
-    
-    User Query: ${userQuery}
-    
-    Portfolio Data:
-    ${projectSummary}
-    `;
-
-    const response = await aiClient.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: prompt,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-      }
+    const response = await client.models.generateContent({
+      model: 'gemini-3-flash-preview',
+      contents: `User Query: ${userQuery}\n\nPortfolio JSON: ${JSON.stringify(context)}`,
+      config: { systemInstruction: SYSTEM_INSTRUCTION }
     });
 
-    return response.text || "Could not generate analysis.";
+    return response.text || "No analysis available.";
   } catch (error) {
-    console.error("Gemini API Error:", error);
-    return "Error connecting to AI service. Please check your API key.";
+    console.error("Gemini Error:", error);
+    return "The AI is currently resting. Please check your connectivity.";
   }
 };
 
-export const chatWithAI = async (history: ChatMessage[], newMessage: string): Promise<string> => {
-   if (!aiClient && process.env.API_KEY) {
-      aiClient = new GoogleGenAI({ apiKey: process.env.API_KEY });
-  }
-
-  if (!aiClient) {
-    return "Demo Mode: I received your message '" + newMessage + "'. Connect an API key to get real responses.";
-  }
+export const chatWithAI = async (projects: Project[], history: ChatMessage[], newMessage: string): Promise<string> => {
+  const client = getClient();
+  if (!client) return "Demo Mode: I see you said '" + newMessage + "'. Connect an API key for a real response.";
 
   try {
-    const response = await aiClient.models.generateContent({
-      model: 'gemini-2.5-flash',
+    const summary = projects.map(p => `${p.name} ($${p.budget} budget, ${p.health}% health)`).join(', ');
+    const systemPrompt = `${SYSTEM_INSTRUCTION}\n\nCurrent Portfolio State: ${summary}`;
+
+    const response = await client.models.generateContent({
+      model: 'gemini-3-flash-preview',
       contents: newMessage,
-       config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-      }
+      config: { systemInstruction: systemPrompt }
     });
     return response.text || "No response.";
   } catch (e) {
-    console.error(e);
     return "Error communicating with Gemini.";
   }
 };
 
-// New function to generate work breakdown
 export const generateWorkBreakdown = async (projectDescription: string): Promise<WorkItem[]> => {
-    if (!aiClient && process.env.API_KEY) {
-        aiClient = new GoogleGenAI({ apiKey: process.env.API_KEY });
-    }
-
-    const prompt = `
-      You are an expert Agile project manager. 
-      Based on the following project description, generate a hierarchical work breakdown structure in JSON format.
-      
-      Description: ${projectDescription}
-      
-      The Output must be a JSON Array of "Epic" objects.
-      Each Epic object must have: title, type="Epic", state="New", and a "children" array.
-      Children of Epics are "Feature" objects.
-      Children of Features are "User Story" objects.
-      
-      Example structure:
-      [
-        {
-          "id": "temp-1",
-          "title": "Epic Title",
-          "type": "Epic",
-          "state": "New",
-          "children": [
-             { "id": "temp-2", "title": "Feature Title", "type": "Feature", "state": "New", "children": [] }
-          ]
-        }
-      ]
-      
-      Only return valid JSON. Do not include markdown formatting.
-    `;
-
-    if (!aiClient) {
-        // Mock Response
-        return new Promise(resolve => setTimeout(() => resolve([
-            {
-                id: 'gen-1', title: 'AI Generated Epic: Core Infrastructure', type: 'Epic', state: 'New',
-                children: [
-                    { 
-                        id: 'gen-1-1', title: 'Feature: Database Setup', type: 'Feature', state: 'New',
-                        children: [{ id: 'gen-1-1-1', title: 'User Story: Provision SQL Server', type: 'User Story', state: 'New' }]
-                    }
-                ]
-            },
-            {
-                id: 'gen-2', title: 'AI Generated Epic: Frontend UI', type: 'Epic', state: 'New',
-                children: []
-            }
-        ]), 1500));
+    const client = getClient();
+    if (!client) {
+        return [
+            { id: 'm1', title: 'Phase 1: Setup', type: 'Epic', state: 'New', children: [] },
+            { id: 'm2', title: 'Phase 2: Execution', type: 'Epic', state: 'New', children: [] }
+        ];
     }
 
     try {
-        const response = await aiClient.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents: prompt,
-            config: { responseMimeType: "application/json" }
+        const response = await client.models.generateContent({
+            model: 'gemini-3-pro-preview',
+            contents: `Generate a WBS for: ${projectDescription}`,
+            config: { 
+              responseMimeType: "application/json",
+              responseSchema: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    title: { type: Type.STRING },
+                    type: { type: Type.STRING },
+                    state: { type: Type.STRING },
+                    children: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          title: { type: Type.STRING },
+                          type: { type: Type.STRING },
+                          state: { type: Type.STRING },
+                          children: {
+                            type: Type.ARRAY,
+                            items: {
+                              type: Type.OBJECT,
+                              properties: {
+                                title: { type: Type.STRING },
+                                type: { type: Type.STRING },
+                                state: { type: Type.STRING }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
         });
-        
-        const text = response.text || "[]";
-        // Simple clean up if markdown code blocks are included despite instructions
-        const jsonStr = text.replace(/```json/g, '').replace(/```/g, '').trim();
-        return JSON.parse(jsonStr);
+        return JSON.parse(response.text || "[]");
     } catch (e) {
-        console.error("AI Work Gen Error", e);
+        console.error("AI Gen Error", e);
         return [];
     }
-}
+};

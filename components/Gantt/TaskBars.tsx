@@ -1,7 +1,7 @@
 
 import React from 'react';
 import { Task, Project } from '../../types';
-import { differenceInCalendarDays } from 'date-fns';
+import { differenceInCalendarDays, format } from 'date-fns';
 
 interface TaskBarsProps {
   projects: Project[];
@@ -9,7 +9,7 @@ interface TaskBarsProps {
   pixelsPerDay: number;
   rowHeight: number;
   headerHeight: number;
-  onProjectDoubleClick: (id: string) => void;
+  onProjectSelect: (id: string) => void;
   onTaskMouseDown: (e: React.MouseEvent, task: Task, project: Project, action: 'move' | 'resize-left' | 'resize-right') => void;
 }
 
@@ -19,7 +19,7 @@ export const TaskBars: React.FC<TaskBarsProps> = ({
   pixelsPerDay, 
   rowHeight, 
   headerHeight, 
-  onProjectDoubleClick,
+  onProjectSelect,
   onTaskMouseDown
 }) => {
   const getX = (date: Date) => {
@@ -29,7 +29,7 @@ export const TaskBars: React.FC<TaskBarsProps> = ({
 
   const getWidth = (start: Date, end: Date) => {
     const diff = differenceInCalendarDays(end, start);
-    return Math.max(diff * pixelsPerDay, 2); // Min width 2px
+    return Math.max(diff * pixelsPerDay, 2);
   };
 
   let currentRow = 0;
@@ -38,142 +38,159 @@ export const TaskBars: React.FC<TaskBarsProps> = ({
     <svg className="absolute top-0 left-0 w-full h-full" style={{ top: headerHeight, zIndex: 10 }}>
       {projects.map((project) => {
         const projectY = currentRow * rowHeight;
-        
-        // Project Summary Bar
         const projStart = getX(project.startDate);
         const projWidth = getWidth(project.startDate, project.endDate);
         
-        const projectBar = (
-          <g key={project.id} onDoubleClick={() => onProjectDoubleClick(project.id)} className="cursor-pointer hover:opacity-90 transition-opacity">
+        // Calculate the total height of this project block (Project header + tasks)
+        const projectBlockHeight = (1 + project.tasks.length) * rowHeight;
+
+        const projectRow = (
+          <g 
+            key={`group-${project.id}`} 
+            onDoubleClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onProjectSelect(project.id);
+            }}
+            className="group/proj cursor-pointer"
+          >
+            {/* Extended Invisible Hit Area for the entire project block */}
             <rect 
-                x={0} 
+                x={-5000} 
                 y={projectY} 
-                width="100%" 
-                height={rowHeight * (project.tasks.length + 1)} 
-                fill={currentRow % 2 === 0 ? 'rgba(255,255,255,0.02)' : 'transparent'} 
+                width="25000" 
+                height={projectBlockHeight} 
+                fill="white"
+                fillOpacity="0"
+                pointerEvents="all"
+                className="group-hover/proj:fill-white/[0.02] transition-colors"
             />
-            <path 
-              d={`M${projStart},${projectY + 8} h${projWidth} v12 h-${projWidth} z`} 
-              fill="var(--color-secondary)" 
-              className="opacity-80"
-            />
-            <path d={`M${projStart},${projectY + 8} v12`} stroke="var(--color-text)" strokeWidth="2" />
-            <path d={`M${projStart + projWidth},${projectY + 8} v12`} stroke="var(--color-text)" strokeWidth="2" />
-            <text
-                x={Math.max(projStart, 10)} 
-                y={projectY + 18}
-                fill="var(--color-text)"
-                fontSize="11"
-                fontWeight="bold"
-                className="pointer-events-none"
-            >
-                {project.name}
-            </text>
+            
+            {/* Project Summary Header Row */}
+            <g className="project-header">
+                {/* Visual Bracket */}
+                <path 
+                  d={`M${projStart},${projectY + 28} h${projWidth} v-8 h-2 v6 h-${projWidth - 4} v-6 h-2 v8 z`} 
+                  fill="var(--color-secondary)" 
+                  className="opacity-40 pointer-events-none"
+                />
+                
+                {/* Project Label */}
+                <text
+                    x={projStart + 4} 
+                    y={projectY + 20}
+                    fill="var(--color-text)"
+                    fontSize="11"
+                    fontWeight="700"
+                    className="pointer-events-none uppercase tracking-wider opacity-90 select-none"
+                >
+                    {project.name}
+                </text>
+                
+                {/* Metadata on Hover */}
+                <text
+                    x={projStart + projWidth + 8}
+                    y={projectY + 20}
+                    fill="var(--color-muted)"
+                    fontSize="9"
+                    className="opacity-0 group-hover/proj:opacity-100 transition-opacity pointer-events-none select-none"
+                >
+                    {format(project.startDate, 'MMM d')} - {format(project.endDate, 'MMM d')} | Health: {project.health}%
+                </text>
+                
+                {/* Status Indicator Dot */}
+                <circle 
+                    cx={projStart - 12} 
+                    cy={projectY + 18} 
+                    r="4" 
+                    fill={project.status === 'At Risk' ? 'var(--color-danger)' : project.status === 'Active' ? 'var(--color-success)' : 'var(--color-muted)'} 
+                    className="pointer-events-none" 
+                />
+            </g>
+
+            {/* Task Bars within the project block */}
+            {(() => {
+                let taskRowOffset = 1;
+                return project.tasks.map((task) => {
+                  const taskX = getX(task.startDate);
+                  const taskW = getWidth(task.startDate, task.endDate);
+                  const taskY = projectY + (taskRowOffset * rowHeight) + 10;
+                  const barHeight = rowHeight - 20;
+                  
+                  const barColor = project.status === 'At Risk' ? '#ef4444' : 
+                                   project.status === 'Completed' ? '#22c55e' : '#3b82f6';
+
+                  taskRowOffset++;
+                  
+                  return (
+                    <g key={task.id} className="group/task">
+                      <rect
+                        x={taskX}
+                        y={taskY}
+                        width={taskW}
+                        height={barHeight}
+                        rx={4}
+                        fill={barColor}
+                        className="cursor-move hover:brightness-110 transition-all shadow-lg"
+                        onMouseDown={(e) => {
+                            // Only stop propagation for mouse down to allow double click on background
+                            e.stopPropagation(); 
+                            onTaskMouseDown(e, task, project, 'move');
+                        }}
+                      />
+                      {/* Progress Overlay */}
+                      <rect
+                        x={taskX}
+                        y={taskY}
+                        width={taskW * (task.percentComplete / 100)}
+                        height={barHeight}
+                        rx={4}
+                        fill="rgba(0,0,0,0.15)"
+                        className="pointer-events-none"
+                      />
+                      
+                      {/* Resize Handles */}
+                      <rect 
+                        x={taskX} 
+                        y={taskY} 
+                        width={8} 
+                        height={barHeight} 
+                        fill="white" 
+                        fillOpacity="0" 
+                        pointerEvents="all" 
+                        className="cursor-ew-resize hover:fill-white/20" 
+                        onMouseDown={(e) => { e.stopPropagation(); onTaskMouseDown(e, task, project, 'resize-left'); }} 
+                      />
+                      <rect 
+                        x={taskX + taskW - 8} 
+                        y={taskY} 
+                        width={8} 
+                        height={barHeight} 
+                        fill="white" 
+                        fillOpacity="0" 
+                        pointerEvents="all" 
+                        className="cursor-ew-resize hover:fill-white/20" 
+                        onMouseDown={(e) => { e.stopPropagation(); onTaskMouseDown(e, task, project, 'resize-right'); }} 
+                      />
+
+                      <text x={taskX + 8} y={taskY + barHeight / 2 + 4} fill="white" fontSize="9" fontWeight="600" className="pointer-events-none truncate select-none shadow-sm">
+                        {taskW > 40 ? task.name : ''}
+                      </text>
+                    </g>
+                  );
+                });
+            })()}
           </g>
         );
 
-        currentRow++;
-
-        const taskBars = project.tasks.map((task) => {
-          const taskX = getX(task.startDate);
-          const taskW = getWidth(task.startDate, task.endDate);
-          const taskY = currentRow * rowHeight + 8;
-          const barHeight = rowHeight - 16;
-          const barColor = project.status === 'At Risk' ? 'var(--color-danger)' : 
-                           project.status === 'Completed' ? 'var(--color-success)' : 'var(--color-primary)';
-
-          currentRow++;
-          
-          return (
-            <g key={task.id} className="group">
-               {/* Main Bar (Move Handle) */}
-              <rect
-                x={taskX}
-                y={taskY}
-                width={taskW}
-                height={barHeight}
-                rx={4}
-                fill={barColor}
-                className="cursor-move hover:opacity-90 transition-opacity"
-                onMouseDown={(e) => {
-                    e.stopPropagation();
-                    // If near edges, handled below. Center is move.
-                    onTaskMouseDown(e, task, project, 'move');
-                }}
-                onDoubleClick={(e) => {
-                    e.stopPropagation();
-                    onProjectDoubleClick(project.id);
-                }}
-              />
-              {/* Progress */}
-              <rect
-                x={taskX}
-                y={taskY}
-                width={taskW * (task.percentComplete / 100)}
-                height={barHeight}
-                rx={4}
-                fill="rgba(255,255,255,0.3)"
-                className="pointer-events-none"
-              />
-              
-              {/* Resize Handle Left */}
-              <rect
-                x={taskX}
-                y={taskY}
-                width={6}
-                height={barHeight}
-                fill="transparent"
-                className="cursor-ew-resize hover:bg-white/20"
-                onMouseDown={(e) => {
-                    e.stopPropagation();
-                    onTaskMouseDown(e, task, project, 'resize-left');
-                }}
-              />
-
-              {/* Resize Handle Right */}
-              <rect
-                x={taskX + taskW - 6}
-                y={taskY}
-                width={6}
-                height={barHeight}
-                fill="transparent"
-                className="cursor-ew-resize hover:bg-white/20"
-                onMouseDown={(e) => {
-                    e.stopPropagation();
-                    onTaskMouseDown(e, task, project, 'resize-right');
-                }}
-              />
-
-              <text 
-                x={taskX + taskW + 8} 
-                y={taskY + 14} 
-                fill="var(--color-text)" 
-                fontSize="10" 
-                className="opacity-0 group-hover:opacity-100 transition-opacity select-none pointer-events-none"
-              >
-                {task.name} ({task.percentComplete}%)
-              </text>
-            </g>
-          );
-        });
-
-        return (
-          <React.Fragment key={project.id}>
-            {projectBar}
-            {taskBars}
-          </React.Fragment>
-        );
+        currentRow += (1 + project.tasks.length);
+        return projectRow;
       })}
       
-      <line 
-        x1={getX(new Date())} 
-        y1={0} 
-        x2={getX(new Date())} 
-        y2="100%" 
-        stroke="var(--color-warning)" 
-        strokeWidth="2" 
-        strokeDasharray="4 4"
-      />
+      {/* Today Marker */}
+      <line x1={getX(new Date())} y1={0} x2={getX(new Date())} y2="100%" stroke="#eab308" strokeWidth="2" strokeDasharray="6 3" />
+      <rect x={getX(new Date()) - 20} y={0} width={40} height={14} fill="#eab308" rx={2} />
+      <text x={getX(new Date())} y={10} fill="#0f172a" fontSize="8" fontWeight="900" textAnchor="middle">TODAY</text>
     </svg>
   );
 };

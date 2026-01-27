@@ -83,14 +83,19 @@ const generateWorkItems = (startId: number): WorkItem[] => {
 
 export const generateProjects = (count: number): Project[] => {
   const projects: Project[] = [];
-  const now = new Date();
-  const yearStart = new Date(now.getFullYear(), 0, 1);
+  
+  // Define range: Start of 2025 to end of 2026
+  const horizonStart = new Date(2025, 0, 1);
+  const horizonEnd = new Date(2026, 9, 1); // Latest a project can start
 
-  const people = generatePeople(); // Just to pick IDs
+  const people = generatePeople();
 
   for (let i = 0; i < count; i++) {
-    const startDate = generateRandomDate(yearStart, addDays(yearStart, 180));
-    const duration = Math.floor(Math.random() * 180) + 30;
+    // Spread start dates across 2025 and 2026
+    const startDate = generateRandomDate(horizonStart, horizonEnd);
+    
+    // Increased duration range to represent multi-quarter initiatives
+    const duration = Math.floor(Math.random() * 270) + 60; 
     const endDate = addDays(startDate, duration);
     const projectId = `proj-${i + 1}`;
 
@@ -98,55 +103,57 @@ export const generateProjects = (count: number): Project[] => {
     const tasks: Task[] = [];
     const taskCount = Math.floor(Math.random() * 5) + 3;
     let currentTaskStart = startDate;
+    
     for (let j = 0; j < taskCount; j++) {
       const taskDuration = Math.floor(duration / taskCount);
       const taskEnd = addDays(currentTaskStart, taskDuration);
       
       const taskId = `task-${i}-${j}`;
-      // Add dependency to previous task
       const dependencies = j > 0 ? [`task-${i}-${j-1}`] : [];
 
       tasks.push({
         id: taskId,
         projectId,
-        name: `Phase ${j + 1}: ${['Analysis', 'Design', 'Dev', 'QA', 'Deploy'][j % 5]}`,
+        name: `Phase ${j+1}: ${['Discovery', 'Design', 'Implementation', 'Testing', 'Deployment'][j] || 'Task'}`,
         startDate: currentTaskStart,
         endDate: taskEnd,
-        percentComplete: Math.random() > 0.5 ? Math.floor(Math.random() * 100) : 0,
+        percentComplete: Math.floor(Math.random() * 100),
         dependencies
       });
+      
       currentTaskStart = taskEnd;
     }
 
     // Generate Allocations
     const allocations: ResourceAllocation[] = [];
-    const allocCount = Math.floor(Math.random() * 3) + 1;
-    for (let m = 0; m < allocCount; m++) {
-      allocations.push({
-        projectId,
-        personId: people[m % people.length].id,
-        percentage: 50,
-        type: Math.random() > 0.3 ? 'CAPEX' : 'OPEX',
-        startDate,
-        endDate
-      });
+    const allocationsCount = Math.floor(Math.random() * 3) + 1;
+    for(let k=0; k<allocationsCount; k++) {
+        const p = people[Math.floor(Math.random() * people.length)];
+        allocations.push({
+            personId: p.id,
+            projectId,
+            percentage: Math.floor(Math.random() * 50) + 10,
+            type: Math.random() > 0.5 ? 'CAPEX' : 'OPEX',
+            startDate,
+            endDate
+        });
     }
 
     projects.push({
-      id: projectId,
-      name: `Enterprise Initiative ${String.fromCharCode(65 + i)}`,
-      description: 'A strategic initiative to improve operational efficiency through digital transformation and automation.',
-      status: Math.random() > 0.8 ? 'At Risk' : (Math.random() > 0.5 ? 'Active' : 'Planned'),
-      startDate,
-      endDate,
-      budget: Math.floor(Math.random() * 1000000) + 50000,
-      spent: Math.floor(Math.random() * 500000),
-      tasks,
-      owner: people[i % people.length].name,
-      health: Math.floor(Math.random() * 100),
-      isArchived: false,
-      allocations,
-      workItems: generateWorkItems(i * 100),
+        id: projectId,
+        name: `Strategic Initiative ${String.fromCharCode(65 + i)}`,
+        description: 'A multi-year strategic initiative focusing on enterprise scaling and technical debt reduction across global infrastructure.',
+        status: Math.random() > 0.8 ? 'At Risk' : (Math.random() > 0.5 ? 'Active' : 'Planned'),
+        startDate,
+        endDate,
+        budget: Math.floor(Math.random() * 1500000) + 100000,
+        spent: Math.floor(Math.random() * 700000),
+        tasks,
+        owner: people[i % people.length].name,
+        health: Math.floor(Math.random() * 100),
+        isArchived: false,
+        allocations,
+        workItems: generateWorkItems(i * 100),
     });
   }
   return projects;

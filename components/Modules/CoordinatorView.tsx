@@ -1,3 +1,4 @@
+
 import React from 'react';
 import { Project } from '../../types';
 import { Card } from '../UI/Card';
@@ -7,9 +8,10 @@ interface CoordinatorViewProps {
   projects: Project[];
   onToggleArchive: (id: string) => void;
   onDelete: (id: string) => void;
+  onOpenProject: (id: string) => void;
 }
 
-export const CoordinatorView: React.FC<CoordinatorViewProps> = ({ projects, onToggleArchive, onDelete }) => {
+export const CoordinatorView: React.FC<CoordinatorViewProps> = ({ projects, onToggleArchive, onDelete, onOpenProject }) => {
   const formatCurrency = (val: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val);
 
   return (
@@ -68,7 +70,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({ projects, onTo
                   <td className="p-3 text-right">{formatCurrency(p.budget)}</td>
                   <td className="p-3 text-right">{formatCurrency(p.spent)}</td>
                   <td className={`p-3 text-right ${p.spent > p.budget ? 'text-danger' : 'text-success'}`}>
-                    {((p.spent / p.budget) * 100).toFixed(1)}%
+                    {((p.spent / (p.budget || 1)) * 100).toFixed(1)}%
                   </td>
                    <td className="p-3 text-center">
                     <span className={`px-2 py-1 rounded-full text-xs ${
@@ -81,6 +83,13 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({ projects, onTo
                   </td>
                   <td className="p-3 text-right">
                     <div className="flex justify-end gap-2">
+                        <Button 
+                            size="sm" 
+                            variant="primary" 
+                            onClick={() => onOpenProject(p.id)}
+                        >
+                            Open
+                        </Button>
                         <Button 
                             size="sm" 
                             variant="secondary" 
